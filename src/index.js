@@ -52,8 +52,213 @@ function jsonResponse(data, status, headers) {
   });
 }
 
+// async function searchVeterinarians(url, env) {
+//   const location = (url.searchParams.get("location") ?? "").trim();
+
+//   if (location.length < 2 || location.length > 100) {
+//     return {
+//       status: 400,
+//       body: { error: "Enter a valid city or ZIP code" },
+//     };
+//   }
+
+//   if (!env.OSM_CONTACT_EMAIL) {
+//     return {
+//       status: 503,
+//       body: { error: "OSM contact information is not configured" },
+//     };
+//   }
+
+//   const userAgent = `FurMateVetFinder/1.0 (${env.OSM_CONTACT_EMAIL})`;
+
+//   // Cache successful searches for 24 hours.
+//   const cacheUrl = new URL("/osm-vets-cache", url.origin);
+//   cacheUrl.searchParams.set("location", location.toLowerCase());
+
+//   const cacheKey = new Request(cacheUrl.toString());
+//   const cache = caches.default;
+//   const cached = await cache.match(cacheKey);
+
+//   if (cached) {
+//     return {
+//       status: 200,
+//       body: await cached.json(),
+//     };
+//   }
+
+//   // Step 1: Geocode the user's location.
+//   const geocodeUrl = new URL(
+//     "https://nominatim.openstreetmap.org/search"
+//   );
+
+//   geocodeUrl.searchParams.set("q", location);
+//   geocodeUrl.searchParams.set("format", "jsonv2");
+//   geocodeUrl.searchParams.set("limit", "1");
+
+//   const geoResponse = await fetch(geocodeUrl, {
+//     headers: {
+//       "User-Agent": userAgent,
+//       "Accept": "application/json",
+//     },
+//     signal: AbortSignal.timeout(10000),
+//   });
+
+//   if (!geoResponse.ok) {
+//     return {
+//       status: 502,
+//       body: { error: "Location lookup unavailable" },
+//     };
+//   }
+
+//   const locations = await geoResponse.json();
+
+//   if (!locations.length) {
+//     return {
+//       status: 404,
+//       body: { error: "Location not found" },
+//     };
+//   }
+
+//   const lat = Number(locations[0].lat);
+//   const lon = Number(locations[0].lon);
+
+//   if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+//     return {
+//       status: 502,
+//       body: { error: "Invalid location coordinates" },
+//     };
+//   }
+
+//   // Step 2: Find veterinary clinics within 10 km.
+//   const overpassQuery = `
+//     [out:json][timeout:12];
+//     nwr["amenity"="veterinary"]
+//       (around:300,${lat},${lon});
+//     out center 30;
+//   `;
+
+//   const overpassResponse = await fetch(
+//     "https://overpass.private.coffee/api/interpreter",
+//     {
+//       method: "POST",
+//       headers: {
+//         "User-Agent": userAgent,
+//         "Content-Type": "application/x-www-form-urlencoded",
+//       },
+//       body: new URLSearchParams({
+//         data: overpassQuery,
+//       }),
+//       signal: AbortSignal.timeout(15000),
+//     }
+//   );
+
+//   if (!overpassResponse.ok) {
+//     const errorText = await overpassResponse.text();
+
+//     console.error(
+//       "Overpass API error:",
+//       {
+//         status: overpassResponse.status,
+//         statusText: overpassResponse.statusText,
+//         body: errorText.slice(0, 500),
+//       }
+//     );
+//     return {
+//       status: 502,
+//       body: { error: "Veterinary clinic service unavailable" },
+//     };
+//   }
+
+//   const data = await overpassResponse.json();
+
+//   if (data.remark) {
+//     return {
+//       status: 502,
+//       body: { error: "Veterinary clinic query failed" },
+//     };
+//   }
+
+//   // Step 3: Format results for Flutter.
+//   const clinics = (data.elements ?? [])
+//     .map((element) => {
+//       const tags = element.tags ?? {};
+
+//       const latitude = element.lat ?? element.center?.lat;
+//       const longitude = element.lon ?? element.center?.lon;
+
+//       if (latitude == null || longitude == null) {
+//         return null;
+//       }
+
+//       const street = [
+//         tags["addr:housenumber"],
+//         tags["addr:street"],
+//       ].filter(Boolean).join(" ");
+
+//       const address = [
+//         street,
+//         tags["addr:city"],
+//         tags["addr:state"],
+//         tags["addr:postcode"],
+//       ].filter(Boolean).join(", ");
+
+//       const rawWebsite =
+//         tags.website ?? tags["contact:website"];
+
+//       let website = null;
+
+//       if (rawWebsite) {
+//         try {
+//           const parsed = new URL(rawWebsite);
+//           if (parsed.protocol === "https:") {
+//             website = parsed.toString();
+//           }
+//         } catch {
+//           // Ignore invalid websites.
+//         }
+//       }
+
+//       return {
+//         id: `${element.type}/${element.id}`,
+//         name: tags.name ?? "Veterinary Clinic",
+//         address: address || "Address not listed",
+//         latitude,
+//         longitude,
+//         mapsUrl:
+//           `https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=16/${latitude}/${longitude}`,
+//         website,
+//         phone: tags.phone ?? tags["contact:phone"] ?? null,
+//       };
+//     })
+//     .filter(Boolean)
+//     .slice(0, 50);
+
+//   const body = {
+//     clinics,
+//     source: "OpenStreetMap contributors",
+//   };
+
+//   await cache.put(
+//     cacheKey,
+//     new Response(JSON.stringify(body), {
+//       headers: {
+//         "Content-Type": "application/json",
+//         "Cache-Control": "public, max-age=86400",
+//       },
+//     })
+//   );
+
+//   return {
+//     status: 200,
+//     body,
+//   };
+// }
+
+
 async function searchVeterinarians(url, env) {
-  const location = (url.searchParams.get("location") ?? "").trim();
+  const location = (
+    url.searchParams.get("location") ?? ""
+  ).trim();
 
   if (location.length < 2 || location.length > 100) {
     return {
@@ -62,18 +267,19 @@ async function searchVeterinarians(url, env) {
     };
   }
 
-  if (!env.OSM_CONTACT_EMAIL) {
+  if (!env.GEOAPIFY_API_KEY) {
     return {
       status: 503,
-      body: { error: "OSM contact information is not configured" },
+      body: { error: "Geoapify API key is missing" },
     };
   }
 
-  const userAgent = `FurMateVetFinder/1.0 (${env.OSM_CONTACT_EMAIL})`;
-
-  // Cache successful searches for 24 hours.
-  const cacheUrl = new URL("/osm-vets-cache", url.origin);
-  cacheUrl.searchParams.set("location", location.toLowerCase());
+  // Cache results for 24 hours.
+  const cacheUrl = new URL("/vet-search-cache", url.origin);
+  cacheUrl.searchParams.set(
+    "location",
+    location.toLowerCase()
+  );
 
   const cacheKey = new Request(cacheUrl.toString());
   const cache = caches.default;
@@ -86,157 +292,135 @@ async function searchVeterinarians(url, env) {
     };
   }
 
-  // Step 1: Geocode the user's location.
-  const geocodeUrl = new URL(
-    "https://nominatim.openstreetmap.org/search"
+  // Step 1: Convert city or ZIP to coordinates.
+  const geoUrl = new URL(
+    "https://api.geoapify.com/v1/geocode/search"
   );
 
-  geocodeUrl.searchParams.set("q", location);
-  geocodeUrl.searchParams.set("format", "jsonv2");
-  geocodeUrl.searchParams.set("limit", "1");
+  geoUrl.searchParams.set("text", location);
+  geoUrl.searchParams.set("format", "json");
+  geoUrl.searchParams.set("limit", "1");
+  geoUrl.searchParams.set("apiKey", env.GEOAPIFY_API_KEY);
 
-  const geoResponse = await fetch(geocodeUrl, {
-    headers: {
-      "User-Agent": userAgent,
-      "Accept": "application/json",
-    },
+  const geoResponse = await fetch(geoUrl, {
     signal: AbortSignal.timeout(10000),
   });
 
   if (!geoResponse.ok) {
+    console.error("Geoapify geocoding:", geoResponse.status);
     return {
       status: 502,
-      body: { error: "Location lookup unavailable" },
+      body: { error: "Location lookup failed" },
     };
   }
 
-  const locations = await geoResponse.json();
+  const geoData = await geoResponse.json();
+  const place = geoData.results?.[0];
 
-  if (!locations.length) {
+  if (!place) {
     return {
       status: 404,
       body: { error: "Location not found" },
     };
   }
 
-  const lat = Number(locations[0].lat);
-  const lon = Number(locations[0].lon);
+  const lat = Number(place.lat);
+  const lon = Number(place.lon);
 
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
     return {
       status: 502,
-      body: { error: "Invalid location coordinates" },
+      body: { error: "Invalid coordinates" },
     };
   }
 
-  // Step 2: Find veterinary clinics within 10 km.
-  const overpassQuery = `
-    [out:json][timeout:20];
-    nwr["amenity"="veterinary"]
-      (around:10000,${lat},${lon});
-    out center 100;
-  `;
-
-  const overpassResponse = await fetch(
-    "https://overpass-api.de/api/interpreter",
-    {
-      method: "POST",
-      headers: {
-        "User-Agent": userAgent,
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-      body: new URLSearchParams({
-        data: overpassQuery,
-      }),
-      signal: AbortSignal.timeout(25000),
-    }
+  // Step 2: Find veterinarians within 10 km.
+  const placesUrl = new URL(
+    "https://api.geoapify.com/v2/places"
   );
 
-  if (!overpassResponse.ok) {
+  placesUrl.searchParams.set(
+    "categories",
+    "pet.veterinary"
+  );
+
+  placesUrl.searchParams.set(
+    "filter",
+    `circle:${lon},${lat},10000`
+  );
+
+  placesUrl.searchParams.set(
+    "bias",
+    `proximity:${lon},${lat}`
+  );
+
+  placesUrl.searchParams.set("limit", "50");
+  placesUrl.searchParams.set("apiKey", env.GEOAPIFY_API_KEY);
+
+  const response = await fetch(placesUrl, {
+    signal: AbortSignal.timeout(10000),
+  });
+
+  if (!response.ok) {
+    console.error("Geoapify Places:", response.status);
     return {
       status: 502,
-      body: { error: "Veterinary clinic search unavailable" },
+      body: { error: "Veterinary clinic search failed" },
     };
   }
 
-  const data = await overpassResponse.json();
+  const data = await response.json();
 
-  if (data.remark) {
-    return {
-      status: 502,
-      body: { error: "Veterinary clinic query failed" },
-    };
-  }
+  // Step 3: Convert response to FurMate format.
+  const clinics = (data.features ?? [])
+    .map((feature) => {
+      const p = feature.properties ?? {};
+      const coordinates = feature.geometry?.coordinates;
 
-  // Step 3: Format results for Flutter.
-  const clinics = (data.elements ?? [])
-    .map((element) => {
-      const tags = element.tags ?? {};
+      const longitude = coordinates?.[0] ?? p.lon;
+      const latitude = coordinates?.[1] ?? p.lat;
 
-      const latitude = element.lat ?? element.center?.lat;
-      const longitude = element.lon ?? element.center?.lon;
-
-      if (latitude == null || longitude == null) {
+      if (
+        !Number.isFinite(latitude) ||
+        !Number.isFinite(longitude)
+      ) {
         return null;
       }
 
-      const street = [
-        tags["addr:housenumber"],
-        tags["addr:street"],
-      ].filter(Boolean).join(" ");
-
-      const address = [
-        street,
-        tags["addr:city"],
-        tags["addr:state"],
-        tags["addr:postcode"],
-      ].filter(Boolean).join(", ");
-
-      const rawWebsite =
-        tags.website ?? tags["contact:website"];
-
-      let website = null;
-
-      if (rawWebsite) {
-        try {
-          const parsed = new URL(rawWebsite);
-          if (parsed.protocol === "https:") {
-            website = parsed.toString();
-          }
-        } catch {
-          // Ignore invalid websites.
-        }
-      }
-
       return {
-        id: `${element.type}/${element.id}`,
-        name: tags.name ?? "Veterinary Clinic",
-        address: address || "Address not listed",
+        id: p.place_id ?? `${latitude},${longitude}`,
+        name: p.name ?? "Veterinary Clinic",
+        address:
+          p.formatted ?? p.address_line2 ?? "Address not listed",
         latitude,
         longitude,
         mapsUrl:
           `https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=16/${latitude}/${longitude}`,
-        website,
-        phone: tags.phone ?? tags["contact:phone"] ?? null,
+        website: p.website ?? null,
+        phone: p.contact?.phone ?? p.phone ?? null,
       };
     })
-    .filter(Boolean)
-    .slice(0, 50);
+    .filter(Boolean);
 
   const body = {
     clinics,
-    source: "OpenStreetMap contributors",
+    source: "Geoapify / OpenStreetMap contributors",
   };
 
-  await cache.put(
-    cacheKey,
-    new Response(JSON.stringify(body), {
-      headers: {
-        "Content-Type": "application/json",
-        "Cache-Control": "public, max-age=86400",
-      },
-    })
-  );
+  // Cache failure should not prevent displaying results.
+  try {
+    await cache.put(
+      cacheKey,
+      new Response(JSON.stringify(body), {
+        headers: {
+          "Content-Type": "application/json",
+          "Cache-Control": "public, max-age=86400",
+        },
+      })
+    );
+  } catch (error) {
+    console.error("Vet search cache error:", error);
+  }
 
   return {
     status: 200,
@@ -500,6 +684,13 @@ export default {
       } catch (error) {
         console.error("Veterinarian search failed:", error);
 
+        if (error.name === "AbortError" || error.name === "TimeoutError") {
+          return jsonResponse(
+            { error: "Veterinarian service timed out" },
+            504,
+            headers
+          );
+        }
         return jsonResponse(
           { error: "Veterinarian service unavailable" },
           500,
