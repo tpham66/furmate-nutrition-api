@@ -11,12 +11,23 @@
 		"enabled": true
 	},
 	"r2_buckets": [
-	  {
-	    "binding": "PET_IMAGES",
-	    "bucket_name": "furmate-images"
-	  }
+		{
+			"binding": "PET_IMAGES",
+			"bucket_name": "furmate-images"
+		}
 	],
-	"upload_source_maps": true
+	"upload_source_maps": true,
+	"d1_databases": [
+		{
+			"binding": "VET_DB",
+			"database_name": "furmate-vet-specialties",
+			"database_id": "551eb5e7-72a3-4166-850e-a6c9e7796282",
+			"remote": true
+		}
+	],
+	"triggers": {
+		"crons": ["0 2 * * *", "0 * * * *"]
+	}
 	/**
 	 * Smart Placement
 	 * https://developers.cloudflare.com/workers/configuration/smart-placement/#smart-placement
